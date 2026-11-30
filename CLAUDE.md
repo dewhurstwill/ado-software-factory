@@ -42,6 +42,8 @@ See `skills/super-board/references/rate-limit-etiquette.md` for the full discipl
 
 ## Installation contract
 
+On Windows, `install.ps1` and `get.ps1` (PowerShell 5.1 and 7, pure ASCII) are thin front doors, not ports: they check the prerequisites, find Git Bash and run `install.sh` / `get.sh` through it, so a new bash flag needs a matching PowerShell parameter (`tests/test-ps1-installers.sh` checks).
+
 `install.sh [--no-hooks] [--protect-main] [--hosts claude,codex,opencode] <target>` copies the pack
 once into the target project's shared `.agents/` tree, then links each host folder into it: one
 link per skill under `skills/`, one per file under `bin/`, `workflows/`, `hooks/`. `.claude/` is

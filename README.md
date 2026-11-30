@@ -41,6 +41,24 @@ In your project folder:
 curl -fsSL https://raw.githubusercontent.com/EricTechPro/super-board/main/get.sh | bash
 ```
 
+On Windows, from PowerShell (needs [Git for Windows](https://git-scm.com/downloads/win); it checks your tools and runs the same installer through Git Bash):
+
+```powershell
+irm https://raw.githubusercontent.com/dewhurstwill/ado-software-factory/main/get.ps1 | iex
+```
+
+Options go in environment variables for that form (`SUPER_BOARD_TARGET`, `SUPER_BOARD_REF`, `SUPER_BOARD_PROTECT_MAIN=1`, `SUPER_BOARD_NO_HOOKS=1`, `SUPER_BOARD_HOSTS`, `SUPER_BOARD_NO_HELPER_SKILLS=1`; see the header of `get.ps1`), or use parameters:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dewhurstwill/ado-software-factory/main/get.ps1))) -Target C:\proj -ProtectMain -Ref v3.3.0
+```
+
+From a clone, run `install.ps1` the same way `install.sh` runs. A saved `.ps1` is blocked by the default execution policy, so bypass it for that one run instead of changing the policy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -ProtectMain C:\path\to\project
+```
+
 Or as a Claude Code plugin:
 
 ```
@@ -132,7 +150,9 @@ WSL counts as Linux. On native Windows, before `install.sh`:
    install manager, which adds `python3`. Check: `python3 --version` in Git Bash. `install.sh` warns when it fails.
 3. Put `jq` and Node.js on `PATH`. For GitHub also `gh`, then `gh auth login`. For Azure DevOps a PAT in
    `AZURE_DEVOPS_EXT_PAT` (environment or the project's `.env`) is enough; `az` with `az login` is the alternative.
-4. Run the pack's scripts from Git Bash (`bash install.sh …`), not PowerShell or CMD.
+4. Run the pack's scripts from Git Bash (`bash install.sh …`), not PowerShell or CMD. From PowerShell,
+   `install.ps1` and `get.ps1` do that for you: they check steps 1 to 3 (printing the `winget` command for
+   anything missing), find Git Bash (never the WSL `System32\bash.exe`) and run `install.sh` / `get.sh` through it.
 5. Turn on Developer Mode (Settings → System → For developers) or run Git Bash as administrator once for
    `install.sh`: the per-host links are real symlinks, and without the right to make them it copies the files
    and says so.

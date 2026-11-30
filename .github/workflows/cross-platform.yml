@@ -156,3 +156,40 @@ jobs:
           path: ${{ runner.temp }}/runtime-test-evidence
           if-no-files-found: ignore
           retention-days: 7
+
+  # The PowerShell front doors (get.ps1, install.ps1) run for real on both Windows
+  # PowerShell 5.1 (shell: powershell) and PowerShell 7 (shell: pwsh). No Pester: the
+  # test is plain PowerShell. Fast: no Python matrix and no full safety run.
+  installers-windows:
+    name: installers (windows / ${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # The README's own fix: python.org installs have python.exe only, but the pack
+      # calls python3. Copy it, as a user would.
+      - name: Make the bare name python3 work inside Git Bash
+        shell: pwsh
+        run: |
+          $py = (Get-Command python).Source
+          $dir = Split-Path -Parent $py
+          if (-not (Test-Path (Join-Path $dir 'python3.exe'))) { Copy-Item $py (Join-Path $dir 'python3.exe') }
+          $bash = 'C:\Program Files\Git\bin\bash.exe'
+          & $bash -c 'for t in python3 jq node npx git; do echo "$t: $(command -v $t || echo MISSING)"; done; python3 --version'
+      - name: Installer tests (PowerShell ${{ matrix.shell }})
+        shell: ${{ matrix.shell }}
+        run: ./tests/test-installers.ps1

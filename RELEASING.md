@@ -87,6 +87,8 @@ smoke (macos-latest / py3.12)
 smoke (windows-latest / py3.9)
 smoke (windows-latest / py3.10)
 smoke (windows-latest / py3.12)
+installers (windows / powershell)
+installers (windows / pwsh)
 ```
 
 The **release** run adds `checks / ` to these names because it calls a reusable workflow.

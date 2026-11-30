@@ -19,7 +19,8 @@ native Python reads as is. Two things the pack cannot do for you there: `python3
 3.9+ in Git Bash (a python.org install has no `python3.exe`, and the Microsoft Store stub only prints a hint,
 so every guard would fail open; `install.sh` warns), and commands Claude runs through the PowerShell tool
 are not matched by `Bash` (set `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` to keep every shell command behind the
-guards). See the README's Platforms section.
+guards). See the README's Platforms section. From PowerShell, `install.ps1` / `get.ps1` check these and run
+the installer through Git Bash.
 
 ## Enable
 
