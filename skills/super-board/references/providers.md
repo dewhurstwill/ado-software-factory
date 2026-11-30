@@ -238,9 +238,9 @@ None: exit 69 naming the three options.
 - `ticket close --reason not-planned` adds the tag `not-planned`, then moves the card to Done.
 - `ticket comment` / `comments`: work item comments (Markdown); `comments` carries `version` (1 = never edited) and
   `created_at`/`updated_at` = `createdDate`/`modifiedDate`.
-- `ticket claim` reads; a claim tag that is not ours: exit 4; ours: exit 0 (idempotent); else `add` ours, re-read and
-  verify. If another holder's tag landed too, the lexicographically smallest claim tag wins and the loser takes its own tag
-  back (rev-tested replace). `ticket release` removes OUR claim tag only; `--force` removes every claim tag (crash-recovery
+- `ticket claim` reads; a claim tag that is not ours: exit 4; ours: exit 0 (idempotent); else `add` ours under a `/rev`
+  test (a claimer whose read is stale is refused, re-reads and exits 4), re-read and verify. If another holder's tag
+  landed all the same, the lexicographically smallest claim tag wins and the loser takes its own tag back (rev-tested replace). `ticket release` removes OUR claim tag only; `--force` removes every claim tag (crash-recovery
   sweep). Idempotent.
 - `whoami` = `connectionData`'s authenticated user; `permission` is `approve` for a unique name in `ado.approvers`
   (case-insensitive), else `none`, with no call (66 when `ado.approvers` is not a list of names).

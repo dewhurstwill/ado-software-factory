@@ -69,6 +69,7 @@ class Fake:
         self.inject = []          # {'match': fn(req)->bool, 'times': n, 'status':, 'headers':, 'body':}
         self.simultaneous = None  # fn(fake, item): a rival save lands after our rev test passed
         self.pre_patch = None     # fn(fake, item) run under the lock before the /rev test
+        self.post_patch = None    # fn(fake, item) run under the lock after our save landed (a rival writes next)
         self.stale_status = 412
         self.stale_message = 'VS403351: Test operation failed: revision mismatch'
         self.token_ok = None      # exact Authorization value required, or None for "any"
@@ -381,7 +382,11 @@ class Handler(BaseHTTPRequestHandler):
             return 200, {}, fake.render(item)  # a write that changes nothing creates no revision
         staged['rev'] += 1
         fake.items[item['id']] = staged
-        return 200, {}, fake.render(staged)
+        body = fake.render(staged)
+        if fake.post_patch:
+            hook, fake.post_patch = fake.post_patch, None
+            hook(fake, staged)
+        return 200, {}, body
 
     def comments(self, fake, req, n, cid):
         if n not in fake.items:

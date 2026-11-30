@@ -756,9 +756,9 @@ class AdoVerbs:
                 'assignees': [{'login': self.whoami()['login']}] if claim_tags(tags) else [],
                 'url': self.web_url(wi['id'])}
 
-    def update_item(self, n, fields, build, what):
+    def update_item(self, n, fields, build, what, always_test_rev=False):
         """Read, build a JSON-Patch (a /rev test is prepended unless the ops are only a tag merge,
-        which the service applies atomically), apply. A stale-rev rejection did not apply, so
+        which the service applies atomically; always_test_rev keeps the test even then), apply. A stale-rev rejection did not apply, so
         re-read and retry (max 3). build() returns ops, or [] for nothing to do."""
         for attempt in (1, 2, 3):
             wi = self.get_item(n, fields)
@@ -767,7 +767,7 @@ class AdoVerbs:
                 return wi
             status, parsed, text = self.write(
                 'PATCH', f'{self.proj_api}/wit/workitems/{n}?api-version={API}',
-                ([] if is_merge_only(ops) else [{'op': 'test', 'path': '/rev', 'value': wi['rev']}]) + list(ops),
+                ([] if is_merge_only(ops) and not always_test_rev else [{'op': 'test', 'path': '/rev', 'value': wi['rev']}]) + list(ops),
                 what, 'application/json-patch+json')
             if 200 <= status < 300:
                 return parsed
@@ -1084,9 +1084,13 @@ class AdoVerbs:
         return f'{TAG_CLAIM}-{self.holder()}'
 
     def ticket_claim(self, argv):
-        """Add our holder-specific claim tag, then verify. A merge-`add` of different values can
-        both land, so after adding, the lexicographically smallest claim tag wins and the loser
-        takes its own tag back. Two claimers with the SAME holder id are not separated by the tag."""
+        """Add our holder-specific claim tag under a /rev test, then verify. The rev test is what
+        makes the claim exclusive: a claimer whose read is older than a rival's write is refused,
+        re-reads, sees the rival's tag and exits 4. Without it a slow claimer with the smaller tag
+        could add after the rival had already verified and left, and both would hold the card.
+        The verify stays for the case the service lets two writes from one revision both land:
+        the lexicographically smallest claim tag wins and the loser takes its own tag back.
+        Two claimers with the SAME holder id are not separated by the tag."""
         p = forge.parser('ticket claim <N>'); p.add_argument('number', type=forge.positive)
         n = p.parse_args(argv).number
         mine = self.my_claim_tag()
@@ -1096,7 +1100,7 @@ class AdoVerbs:
             if any(c.lower() != mine.lower() for c in claims):
                 raise forge.ForgeError(f'#{n} is already claimed', EXIT_CLAIMED)
             return tag_ops(claims, [mine])
-        self.update_item(n, ['System.Tags'], build, f'claim #{n}')
+        self.update_item(n, ['System.Tags'], build, f'claim #{n}', always_test_rev=True)
         claims = claim_tags(tags_of(self.get_item(n, ['System.Tags'])['fields'].get('System.Tags')))
         if any(c.lower() != mine.lower() for c in claims) and min(c.lower() for c in claims) != mine.lower():
             self.update_item(n, ['System.Tags'], lambda wi: tag_ops(tags_of(wi['fields'].get('System.Tags')), (), [mine]),

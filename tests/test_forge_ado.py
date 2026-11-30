@@ -275,10 +275,11 @@ class ClaimTests(AdoCase):
     def claims(self, n=1):
         return [t for t in self.fake.tags(n) if t.startswith('sb:claimed')]
 
-    def test_claim_adds_a_holder_tag_with_a_plain_merge_add(self):
+    def test_claim_adds_a_holder_tag_under_a_rev_test(self):
         self.assertEqual(self.claim('aaaaaa').returncode, 0)
         self.assertEqual(self.fake.reqs('PATCH')[0]['body'],
-                         [{'op': 'add', 'path': '/fields/System.Tags', 'value': 'sb:claimed-aaaaaa'}])
+                         [{'op': 'test', 'path': '/rev', 'value': 1},
+                          {'op': 'add', 'path': '/fields/System.Tags', 'value': 'sb:claimed-aaaaaa'}])
         self.assertFalse(any('AssignedTo' in op['path'] for op in self.fake.reqs('PATCH')[0]['body']))
         self.assertEqual(self.claims(), ['sb:claimed-aaaaaa'])
 
@@ -321,11 +322,28 @@ class ClaimTests(AdoCase):
         winner = [h for h, rc in results.items() if rc == 0][0]
         self.assertEqual(self.claims(), [f'sb:claimed-{winner}'])
 
+    def test_a_rival_that_lands_after_our_read_wins_whatever_its_tag(self):
+        # Seen on CI as two exit 0s: the rival added, verified and left; the slower claimer, holding
+        # the smaller tag, then merge-added on a stale read and kept the card too.
+        for mine, theirs in (('aaaaaa', 'bbbbbb'), ('bbbbbb', 'aaaaaa')):
+            with self.subTest(mine=mine):
+                self.fake.items[1]['fields']['System.Tags'] = 'feature; probe'
+                before = len(self.fake.reqs('PATCH'))
+
+                def rival(fake, item, theirs=theirs):  # lands before our write, after our read
+                    item['fields']['System.Tags'] += f'; sb:claimed-{theirs}'
+                    item['rev'] += 1
+                self.fake.pre_patch = rival
+                r = self.claim(mine)
+                self.assertEqual(r.returncode, 4, r.stderr)
+                self.assertEqual(self.claims(), [f'sb:claimed-{theirs}'])
+                self.assertEqual(len(self.fake.reqs('PATCH')) - before, 1, 'one refused write, nothing to withdraw')
+
     def test_simultaneous_adds_both_land_and_the_smaller_tag_wins(self):
-        def rival(fake, item):  # the rival's add lands before ours, after our read
+        def rival(fake, item):  # both writes land from one revision: ours, then the rival's
             item['fields']['System.Tags'] += '; sb:claimed-aaaaaa'
             item['rev'] += 1
-        self.fake.pre_patch = rival
+        self.fake.post_patch = rival
         r = self.claim('bbbbbb')
         self.assertEqual(r.returncode, 4, r.stderr)
         self.assertEqual(self.claims(), ['sb:claimed-aaaaaa'], 'the loser took its own tag back')
@@ -338,7 +356,7 @@ class ClaimTests(AdoCase):
         def rival(fake, item):
             item['fields']['System.Tags'] += '; sb:claimed-bbbbbb'
             item['rev'] += 1
-        self.fake.pre_patch = rival
+        self.fake.post_patch = rival
         self.assertEqual(self.claim('aaaaaa').returncode, 0)
         self.assertIn('sb:claimed-aaaaaa', self.fake.tags(1))
 
