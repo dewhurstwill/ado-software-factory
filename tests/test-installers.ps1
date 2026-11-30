@@ -38,15 +38,16 @@ function New-Project {
 # Runs a .ps1 file in a fresh PowerShell of the same edition, the documented way.
 function Invoke-Script {
   param([string]$Script, [string[]]$ScriptArgs)
-  $out = & $psExe -NoProfile -ExecutionPolicy Bypass -File $Script @ScriptArgs 2>&1 | Out-String
+  $out = & $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Script @ScriptArgs 2>&1 | Out-String
   return [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
 # Runs PowerShell code in a fresh session, as a user typing at a prompt would.
 function Invoke-Session {
   param([string]$Code)
-  $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Code))
-  $out = & $psExe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $b64 2>&1 | Out-String
+  # No progress output: it would arrive as CLIXML on stderr and confuse the capture.
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ProgressPreference = 'SilentlyContinue'`n" + $Code))
+  $out = & $psExe -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand $b64 2>&1 | Out-String
   return [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
@@ -175,7 +176,10 @@ $r = Invoke-Script $installPs1 @('-PrintGitBash', '-GitBash', $wsl)
 Check 'd: -GitBash System32\bash.exe is refused' ($r.Code -ne 0) $r.Out
 
 # (e) get.ps1 fully offline: tarball of this checkout, local get.sh, no helper skills.
-$tgz = [IO.Path]::Combine($work, 'pack.tgz')
+# Kept in a folder without spaces: curl takes the file:// URL literally.
+$packDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'sbpack' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$null = New-Item -ItemType Directory -Path $packDir -Force
+$tgz = [IO.Path]::Combine($packDir, 'pack.tgz')
 $null = & git -C $root archive --format=tar.gz --prefix=super-board-test/ -o $tgz HEAD 2>&1
 Check 'e: built a tarball of the checkout' (Test-Path -LiteralPath $tgz -PathType Leaf) ''
 $fileUrl = 'file:///' + ($tgz -replace '\\', '/')
@@ -253,6 +257,7 @@ foreach ($f in @($installPs1, $getPs1)) {
 }
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $packDir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 if ($script:failures -gt 0) {
   Write-Host "FAIL: $($script:failures) of $($script:count) checks failed"
